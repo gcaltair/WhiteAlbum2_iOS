@@ -21,6 +21,7 @@ internal sealed class Wa2MacLauncher
     private readonly Control _home, _settings;
     private readonly Wa2MacSetup _setup;
     private readonly TextureRect _art;
+    private VideoStreamPlayer _roomMotion;
     private readonly Wa2MacMenuMusic _music = new() { Name = "MenuPiano" };
     private readonly Button _play, _reference, _preferences, _exit, _licenses, _browse, _done, _cancel;
     private readonly Label _subtitle, _profile, _folderCaption, _languageCaption, _title, _guide;
@@ -110,7 +111,11 @@ internal sealed class Wa2MacLauncher
         _setup = new Wa2MacSetup(root, browse);
         root.AddChild(licenses);
         _music.AttachLauncher(root);
-        root.VisibilityChanged += () => { if (root.Visible) Refresh(); };
+        _art.VisibilityChanged += () =>
+        {
+            if (_art.IsVisibleInTree()) Refresh();
+            else SetRoomMotion(false);
+        };
         _play.GrabFocus();
     }
 
@@ -237,7 +242,35 @@ internal sealed class Wa2MacLauncher
 
     internal void StartReplay(Control browser, Action begin) => _music.Leave(browser, begin);
 
-    public void Refresh(bool playMusic = true)
+    // Keep the still cover underneath. Only the launcher's music room needs a
+    // decoder, and the rest of the controls and music stay entirely independent.
+    private void SetRoomMotion(bool enabled)
+    {
+        if (!enabled)
+        {
+            if (_roomMotion == null) return;
+            _roomMotion.Stop();
+            _roomMotion.Hide();
+            _roomMotion.QueueFree();
+            _roomMotion = null;
+            return;
+        }
+        const string path = "res://assets/mac/music_room.ogv";
+        if (_roomMotion != null || DisplayServer.GetName() == "headless" || !ResourceLoader.Exists(path)) return;
+        var stream = ResourceLoader.Load<VideoStream>(path);
+        if (stream == null) return;
+        _roomMotion = new VideoStreamPlayer
+        {
+            Name = "MusicRoomMotion", Stream = stream, Loop = true, Expand = true,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _art.AddChild(_roomMotion);
+        _roomMotion.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _roomMotion.Play();
+        if (!_roomMotion.IsPlaying()) SetRoomMotion(false);
+    }
+
+    public void Refresh(bool playMedia = true)
     {
         bool katakana = Code is "ja" or "en";
         _subtitle.AddThemeFontSizeOverride("font_size", katakana ? 17 : 19);
@@ -264,10 +297,12 @@ internal sealed class Wa2MacLauncher
         bool main = !SetupOpen && Directory.Exists(folder) &&
             Directory.Exists(Wa2GameData.Resolve(Path.GetFullPath(folder), "IC"));
         string profile = Wa2Content.SaveProfile(!main, Code);
-        if (!SettingsOpen && !SetupOpen) _music.Configure(folder, profile, main && playMusic);
+        if (!SettingsOpen && !SetupOpen) _music.Configure(folder, profile, main && playMedia);
         string cover = main ? Wa2MacCover.ForLatestSave(ProjectSettings.GlobalizePath(
             "user://saves/" + profile)) : Wa2MacCover.Default;
-        string asset = $"res://assets/mac/{cover}.png";
+        SetRoomMotion(cover == Wa2MacCover.Default && playMedia && !SetupOpen && _art.IsVisibleInTree());
+        // The player supplies its first decoded texture on the next frame.
+        string asset = _roomMotion != null ? "res://assets/mac/motion/music_room.png" : $"res://assets/mac/{cover}.png";
         if (_art.Texture?.ResourcePath != asset)
             _art.Texture = GD.Load<Texture2D>(asset) ?? GD.Load<Texture2D>("res://assets/mac/music_room.png");
         string edition = main
@@ -285,7 +320,7 @@ internal sealed class Wa2MacLauncher
         _settings.Hide();
         _home.Hide();
         _setup.Show(reason);
-        Refresh(playMusic: false);
+        Refresh(playMedia: false);
     }
 
     public void CompleteSetup()

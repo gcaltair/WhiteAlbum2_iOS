@@ -80,6 +80,8 @@ xcuserdata/
 *.WAV
 *.mp4
 *.ogv
+# Silent loop rendered from the bundled music room cover.
+!/assets/mac/music_room.ogv
 *.zip
 /assets/grp/
 /assets/movie/

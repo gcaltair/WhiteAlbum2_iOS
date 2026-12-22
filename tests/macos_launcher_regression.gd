@@ -52,6 +52,11 @@ func check_launcher() -> void:
     var sound := scene.get_node_or_null("MenuClick") as AudioStreamPlayer
     if not expect(sound != null and sound.stream != null and sound.stream.get_length() < 0.16 and not sound.playing, "Expected a short, initially silent click"): return
     if not expect(sound.max_polyphony == 1 and sound.volume_linear > 0 and sound.volume_linear <= 0.18, "Click must be quiet and monophonic"): return
+    if DisplayServer.get_name() != "headless":
+        var motion := scene.get_node_or_null("MusicRoom/MusicRoomMotion") as VideoStreamPlayer
+        if not expect(motion != null and motion.loop and motion.is_playing() and motion.stream_position > 0.0,
+                "The initial cover should animate on a fresh profile"): return
+        if not expect(motion.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Background may not capture clicks"): return
     await capture("mac-launch")
     var play: Button = scene.find_child("Play", true, false)
     var settings: Button = scene.find_child("LauncherSettings", true, false)
@@ -125,7 +130,16 @@ func check_launcher() -> void:
     if not expect(text_area.is_visible_in_tree() and "FFmpeg 7.1.5" in text_area.text, "Missing notices"): return
     await key(KEY_ESCAPE)
     if not expect(not text_area.is_visible_in_tree(), "Esc did not close notices"): return
-    print("WA2_MAC_LAUNCHER_OK keyboard, menu sounds, looping music, settings, validation, folder, language, focus, cancellation, notices")
+    if DisplayServer.get_name() != "headless":
+        scene.hide()
+        await frames()
+        if not expect(scene.get_node("MusicRoom").get_child_count() == 0, "Decoder still running under the game"): return
+        scene.show()
+        await frames(8)
+        var resumed := scene.get_node_or_null("MusicRoom/MusicRoomMotion") as VideoStreamPlayer
+        if not expect(resumed != null and resumed.is_playing() and resumed.stream_position > 0.0,
+                "Returning to the launcher should resume the music room"): return
+    print("WA2_MAC_LAUNCHER_OK animated cover, keyboard, menu sounds, looping music, settings, validation, folder, language, focus, cancellation, notices")
     music.stop()
     music.stream = null
     original = null

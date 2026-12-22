@@ -50,7 +50,7 @@ public partial class Wa2Launcher : Control
             if (_mac != null)
             {
                 if (!PrepareMac(config, args, documents)) return;
-                _mac.Refresh(playMusic: !_options.AutoStart);
+                _mac.Refresh(playMedia: !_options.AutoStart);
             }
             else
             {
