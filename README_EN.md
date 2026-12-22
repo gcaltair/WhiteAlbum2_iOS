@@ -89,6 +89,8 @@ On Mac, click **Start Game**. The initial selection uses the Simplified Chinese 
 
 Before playing, turn off **Show corner menu / 显示右上角菜单** to hide the **≡** button. It is enabled by default; pressing Play saves your choice, and you can enable it again on the next launch. The Apple port adds this button and its pause panel. The original Save, Load, Options, Backlog, Auto, Skip and Hide controls remain available when it is hidden. Returning to the title uses the pause menu; enable the corner button on the next launch if needed.
 
+On macOS, **Pause in the background** is enabled by default in **Preferences**. When the game loses focus, it pauses audio and animation to save power. To keep playing in the background, turn the option off and click **Done**.
+
 ## Controls
 
 | Action | Touch | Siri Remote | Keyboard / mouse |

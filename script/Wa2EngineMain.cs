@@ -481,7 +481,9 @@ public partial class Wa2EngineMain : Control
 			}
 			else if (what == NotificationApplicationFocusIn ||
 				what == NotificationWMWindowFocusIn)
+			{
 				ResumeAfterFocus();
+			}
 		}
 		if (what == 1007)
 		{
@@ -1536,6 +1538,9 @@ public partial class Wa2EngineMain : Control
 		ShaderMaterial shaderMaterial = new ShaderMaterial();
 		WeatherParticles.ProcessMaterial = shaderMaterial;
 		WeatherParticles.Lifetime = 20f;
+		WeatherParticles.FixedFps = 60;
+		WeatherParticles.Interpolate = false;
+		WeatherParticles.FractDelta = false;
 		if ((flag & 0x100) != 0)
 		{
 			WeatherParticles.Explosiveness = 0.8f;
