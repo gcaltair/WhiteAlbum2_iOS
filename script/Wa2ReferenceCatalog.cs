@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 
-internal sealed record Wa2ReferencePoint(int LineNumber, int Message, int Position, int Date, string Speaker, string Text)
+internal sealed record Wa2ReferencePoint(int LineNumber, int Message, int Position, int Date, string Speaker, string Text, string ImagePath = "")
 {
     public string DateLabel => Date > 0 ? $"{Date / 100 % 100}月{Date % 100}日" : "";
     public string Caption => Speaker.Length == 0 ? Text : $"{Speaker}  {Text}";

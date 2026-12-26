@@ -32,7 +32,29 @@ internal static class Wa2ReferenceScripts
             catalog.Count += points.Count;
         }
         if (catalog.Count == 0) throw new InvalidDataException("未找到可回看的本篇剧情，请检查游戏目录。");
+        InheritSceneImages(catalog);
         return catalog;
+    }
+
+    // Interlude scripts often keep the previous chapter's picture. Carry the
+    // last resolved path forward within the same archive route.
+    private static void InheritSceneImages(Wa2ReferenceCatalog catalog)
+    {
+        var carry = new Dictionary<int, string>();
+        foreach (var scene in catalog.Scenes)
+        {
+            carry.TryGetValue(scene.Route, out string image);
+            image ??= "";
+            for (int i = 0; i < scene.Lines.Count; i++)
+            {
+                var line = scene.Lines[i];
+                if (line.ImagePath.Length == 0 && image.Length > 0)
+                    scene.Lines[i] = line with { ImagePath = image };
+                else if (line.ImagePath.Length > 0)
+                    image = line.ImagePath;
+            }
+            if (image.Length > 0) carry[scene.Route] = image;
+        }
     }
 
     // Keep existing scene:line addresses. Visible choices consume line numbers
@@ -82,27 +104,50 @@ internal static class Wa2ReferenceScripts
             words[2] < 0 || words[1] != 12L + 8L * words[2] || words[1] > script.Length) return points;
 
         int[] numbers = LineNumbers(tokens, out int last);
-        int date = 0, speaker = -1, literal = -1;
+        int date = 0, speaker = -1, literal = -1, timeMode = 0;
+        string image = "";
+        var args = new List<int?>();
+        // Each else/else-if arm starts with the picture and time from before
+        // the if, even though the catalog visits every arm in file order.
+        var alternatives = new Dictionary<int, (int Time, string Image)>();
         string Text(int n) => (uint)n < (uint)tokens.Length ? Wa2ReferenceText.Clean(tokens[n]) : "";
 
         // Walk instruction boundaries, never inspect the contents of a jump
         // table as code. A dialogue uses the TXT token, not the message ID.
         for (int i = words[1] / 4; i + 1 < words.Length;)
         {
+            int start = i;
             int cmd = words[i++], op = words[i++];
             if (cmd == 0)
             {
+                if (op == 2 && i + 1 < words.Length)
+                    alternatives[words[i]] = (timeMode, image);
+                else if ((op is 3 or 4) && alternatives.Remove(start * 4, out var entry))
+                {
+                    (timeMode, image) = entry;
+                    if (op == 3 && i < words.Length) alternatives[words[i]] = entry;
+                }
                 if (op == 7)
                 {
                     if (i >= words.Length || words[i] is < 0 or > 64) return points;
                     i += 2 + 2 * words[i];
                 }
                 else i += op switch { 2 => 2, 3 or 6 or 12 => 1, 5 => 4, _ => 0 };
+                args.Clear();
             }
-            else if (cmd == 5) i++;
+            else if (cmd == 5)
+            {
+                if (i >= words.Length) return points;
+                args.Add(op == 3 ? words[i] : null);
+                i++;
+            }
             else if (cmd == 4)
             {
-                if (op is 0x90 or 0xdf) speaker = literal;
+                if (op == 0xaa && args.Count > 0 && args[0] is int mode && mode is >= 0 and <= 9)
+                    timeMode = mode;
+                else if (ImagePath(op, args, timeMode) is string path)
+                    image = path;
+                else if (op is 0x90 or 0xdf) speaker = literal;
                 else if (op == 0xcb && words[..i] is [.., 5, 3, var year, 5, 3, var month,
                          5, 3, var day, 5, 3, _, 5, 3, _, 4, _])
                 {
@@ -117,13 +162,47 @@ internal static class Wa2ReferenceScripts
                     // after the regular rows, without renumbering later lines.
                     string text = Text(token);
                     if (number == 0 && text.Length != 0) number = ++last;
-                    points.Add(new(number, message, i * 4, date, Text(speaker), text));
+                    points.Add(new(number, message, i * 4, date, Text(speaker), text, image));
                     speaker = -1;
                 }
+                args.Clear();
             }
-            else if (cmd is not (1 or 2 or 3 or 6)) return points;
+            else if (cmd is 1 or 2 or 3) args.Add(null);
+            else if (cmd == 6)
+            {
+                // Wa2Script.ParseCalc replaces operands with one value.
+                // In particular a computed transition must occupy just slot 0.
+                if (op == 0x1e) args.Clear();
+                else if ((op is >= 0 and <= 0x16 or 0x1b) && args.Count >= 2)
+                {
+                    int? right = args[^1];
+                    args.RemoveAt(args.Count - 1);
+                    args[^1] = op switch {
+                        0x10 => args[^1] + right,
+                        0x11 => args[^1] - right,
+                        _ => null
+                    };
+                }
+                else if ((op is >= 0x17 and <= 0x1a) && args.Count > 0)
+                    args[^1] = op == 0x17 ? -args[^1] : null;
+            }
+            else return points;
+            if (i <= start) return points;
             literal = cmd == 3 ? op : -1;
         }
         return points;
+    }
+
+    // Match Wa2Func B/V/B2/V2: args[1] and args[2] form the picture ID.
+    // Zero is a real black frame. Only negative IDs keep the last picture.
+    private static string ImagePath(int op, List<int?> args, int timeMode)
+    {
+        bool background = op is 0x92 or 0x93 or 0xe1 or 0xe2;
+        bool cg = op is 0x94 or 0xe3;
+        if (!background && !cg || args.Count < 3 || args[1] is not int major || args[2] is not int minor)
+            return null;
+        int id = major * 10 + minor;
+        if (id < 0) return null;
+        return cg ? $"v{id:D6}.tga" : $"b{id / 10:D4}{id % 10}{timeMode}.tga";
     }
 }

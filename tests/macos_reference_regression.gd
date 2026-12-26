@@ -108,6 +108,25 @@ func run() -> void:
     var initial = launcher.get_node("ReferenceMenu")
     var piano := launcher.get_node("MenuPiano") as AudioStreamPlayer
     if not check(piano.playing, "Menu music stopped before playback"): return
+    for i in 1200:
+        if initial.get("ReadyToBrowse"): break
+        OS.delay_msec(3)
+        await frames(1)
+    if not check(initial.get("ReadyToBrowse"), "No reference catalog at launch"): return
+    var search: LineEdit = initial.find_child("Search", true, false)
+    var picture: TextureRect = initial.find_child("Preview", true, false)
+    var expected := {
+        "1008_040:63": "v100801.tga", "1007:1": "b000000.tga",
+        "3901:1": "b000000.tga", "2009:984": "b103302.tga", "2004:43": ""
+    }
+    for line in expected:
+        search.text = line
+        search.text_changed.emit(line)
+        await frames(2)
+        var actual = picture.texture.resource_name if picture.texture != null else ""
+        if not check(actual == expected[line], "Preview did not match " + line): return
+        var note := "原画面为黑屏" if actual == "b000000.tga" else ""
+        if not check(picture.get_node("PreviewNote").text == note, "Stale preview note"): return
     if not await jump(initial, "2004:86", "2004:83:20944"): return
     if not check(not piano.playing and piano.stream == null, "Launcher music overlapped the game"): return
     await key(KEY_ESCAPE)
@@ -149,6 +168,8 @@ func run() -> void:
     query.text_changed.emit(query.text)
     await frames(12)
     if not check(menu.get("SelectedKey") == "2004:83:20944", "Wrong route or line offset"): return
+    var preview := menu.find_child("Preview", true, false) as TextureRect
+    if not check(preview != null and preview.texture != null and menu.get("PreviewPath") == "b202703.tga", "Selected line must show the current background"): return
     await click(menu.find_child("NextLine", true, false))
     if not check(menu.get("SelectedKey").begins_with("2004:84:"), "Next line is incorrect"): return
     await click(menu.find_child("PreviousLine", true, false))

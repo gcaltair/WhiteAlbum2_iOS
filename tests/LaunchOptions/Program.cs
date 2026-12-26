@@ -433,20 +433,44 @@ Console.WriteLine("Cross-route, legacy save layout and read-flag bounds passed."
     }
     byte[] script = Words(0x5243534c, 20, 1, 4, 0x82,
         5, 3, 2010, 5, 3, 12, 5, 3, 3, 5, 3, 0, 5, 3, 0, 4, 0xcb,
+        6, 30, 5, 3, 3, 4, 0xaa,
+        6, 30, 5, 3, 1, 5, 3, 2027, 5, 3, 0, 5, 3, 60, 5, 3, 0, 5, 3, 0, 5, 3, 0, 5, 4, 0, 5, 4, 0, 4, 0x92,
         3, 0, 4, 0x90, 3, 1, 5, 3, 0, 5, 3, 0, 4, 0x82,
+        6, 30, 5, 3, 158, 5, 3, 256, 6, 0x10, 5, 3, 20740, 5, 3, 0, 5, 3, 0, 5, 3, 0, 5, 3, 0, 5, 3, 0, 5, 4, 0, 5, 4, 0, 4, 0x94,
         3, 3, 4, 0xdf, 3, 4, 5, 3, 83, 5, 3, 0, 4, 0x85);
-    const string titles = "id,title\n2004,测试场景\n2004,重复\n1010_070,幕间\n3101,缺失\n3102,无效\n../2004,无效\n";
+    byte[] follow = Words(0x5243534c, 20, 1, 4, 0x82, 3, 1, 5, 3, 1, 5, 3, 0, 4, 0x82);
+    const string titles = "id,title\n2004,测试场景\n2004,重复\n2005,后续\n1010_070,幕间\n3101,缺失\n3102,无效\n../2004,无效\n";
     var table = System.Text.Encoding.UTF8.GetBytes(@"甲,「门铃响了」,开门。,乙,「门铃<W10>又\n响了」");
     var refs = Wa2ReferenceScripts.Create(titles, System.Text.Encoding.UTF8, file => file switch
     {
         "2004.bnr" or "1010_070.bnr" => script,
         "2004.txt" => table,
+        "2005.bnr" => follow,
+        "2005.txt" => System.Text.Encoding.UTF8.GetBytes("「还在继续」"),
         "3102.bnr" => Words(0x5243534c, 12, 100, 4, 0x82),
         _ => null
     });
+    // The first branch changes the hour and shows black. The else arm
+    // must see the original hour. The transition uses a unary minus.
+    byte[] fork = Words(0x5243534c, 12, 0,
+        5, 3, 2, 4, 0xaa,
+        0, 2, 40 * 4, 63 * 4,
+        5, 3, 3, 4, 0xaa,
+        5, 3, 1, 6, 0x17, 5, 3, 0, 5, 3, 0, 4, 0x92,
+        3, 1, 5, 3, 0, 5, 3, 0, 4, 0x82,
+        0, 4,
+        5, 3, 1, 5, 3, 1033, 5, 3, 0, 4, 0x92,
+        3, 1, 5, 3, 1, 5, 3, 0, 4, 0x82);
+    var arms = Wa2ReferenceScripts.Create("2009,分支", System.Text.Encoding.UTF8,
+        file => file == "2009.bnr" ? fork : table).Scenes[0].Lines;
+    Equal("b000003.tga", arms[0].ImagePath);
+    Equal("b103302.tga", arms[1].ImagePath);
     Equal(true, refs.HasTranscript);
-    Equal(2, refs.Scenes.Count);
-    Equal(4, refs.Count);
+    Equal(3, refs.Scenes.Count);
+    Equal(5, refs.Count);
+    Equal("b202703.tga", refs.Find(0, "2004:1")[0].Point.ImagePath);
+    Equal("v207400.tga", refs.Find(0, "2004:3")[0].Point.ImagePath);
+    Equal("v207400.tga", refs.Scenes.Find(scene => scene.Id == "2005").Lines[0].ImagePath);
     Equal(1, refs.Find(1, "").Count);
     Equal(0, refs.Find(0, "开门").Count);
     Equal(0, refs.Find(0, "2004:2").Count);

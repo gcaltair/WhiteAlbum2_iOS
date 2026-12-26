@@ -144,11 +144,11 @@ public class Wa2Resource
 		// GD.Print(SoundDic.GetValueOrDefault(path));
 		return LoadBmpImage(path);
 	}
-	public static ImageTexture LoadTgaImage(string path)
+	public static ImageTexture LoadTgaImage(string path, bool useSceneEffect = true)
 	{
 		// ulong start = Time.GetTicksMsec();
 		path = path.ToLower();
-		string effect = Wa2EngineMain.Engine?.EffectMode ?? "";
+		string effect = useSceneEffect ? Wa2EngineMain.Engine?.EffectMode ?? "" : "";
 		string key = effect.Length == 0 ? path : path + "|" + effect;
 		if (TextureCache.TryGet(key, out ImageTexture cached))
 		{

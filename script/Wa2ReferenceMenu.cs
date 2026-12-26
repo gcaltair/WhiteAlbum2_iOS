@@ -16,7 +16,10 @@ internal partial class Wa2ReferenceMenu : Control
     private readonly Label[] _headings = new Label[PerPage], _snippets = new Label[PerPage];
     private Label _count, _page, _caption, _source, _quote, _speaker, _status, _position;
     private Button _play, _prev, _next, _prevPage, _nextPage;
+    private TextureRect _preview;
+    private Label _previewNote;
     private LineEdit _search;
+    private string _previewPath = "";
     private Wa2EngineMain _game;
     private Task<Wa2ReferenceCatalog> _loading;
     private Wa2ReferenceCatalog _catalog;
@@ -32,6 +35,7 @@ internal partial class Wa2ReferenceMenu : Control
     public bool ReadyToBrowse => _catalog != null;
     private Wa2ReferenceHit Current => new(_results[_selected].Scene, _line);
     public string SelectedKey => _results.Count > 0 ? Current.Key : "";
+    public string PreviewPath => _previewPath;
 
     public override void _Ready()
     {
@@ -74,14 +78,23 @@ internal partial class Wa2ReferenceMenu : Control
         _prevPage = ActionButton("PreviousPage", "上一页", new(307, 587, 94, 38), () => Turn(-1));
         _page = Caption(this, "", new Rect2(406, 584, 192, 42), 15, Muted, align: HorizontalAlignment.Center);
         _nextPage = ActionButton("NextPage", "下一页", new(604, 587, 94, 38), () => Turn(1));
-        _source = Caption(this, "", new(750, 149, 446, 31), 15, Ice);
-        _caption = Caption(this, "", new(748, 187, 448, 53), 25, Snow, Serif());
+        _preview = new TextureRect {
+            Name = "Preview", Position = new(748, 145), Size = new(446, 168),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            ClipContents = true, MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(_preview);
+        _previewNote = Caption(_preview, "", new(0, 0, 446, 168), 16, Muted, align: HorizontalAlignment.Center);
+        _previewNote.Name = "PreviewNote";
+        _source = Caption(this, "", new(750, 318, 446, 24), 15, Ice);
+        _caption = Caption(this, "", new(748, 340, 448, 36), 25, Snow, Serif());
         _caption.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        _speaker = Caption(this, "", new(770, 268, 395, 33), 16, Ice);
-        _quote = Caption(this, "", new(770, 310, 401, 151), 19, Snow);
+        _speaker = Caption(this, "", new(770, 386, 395, 26), 16, Ice);
+        _quote = Caption(this, "", new(770, 412, 401, 66), 19, Snow);
         _quote.VerticalAlignment = VerticalAlignment.Top;
         _quote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _quote.MaxLinesVisible = 5;
+        _quote.MaxLinesVisible = 3;
         _quote.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         _prev = ActionButton("PreviousLine", "上一句", new(749, 492, 98, 39), () => MoveLine(-1));
         _position = Caption(this, "", new(850, 492, 242, 39), 15, Muted, align: HorizontalAlignment.Center);
@@ -98,7 +111,8 @@ internal partial class Wa2ReferenceMenu : Control
         DrawStyleBox(Box(new Color("102139"), 15, new Color(Ice, .33f)), new(48, 32, 1184, 656));
         DrawLine(new(82, 129), new(1195,129), new Color(Ice, .24f));
         foreach (int x in new[]{291, 720}) DrawLine(new(x, 150), new(x, 624), new Color(Ice, .16f));
-        DrawStyleBox(Box(new Color("192e47"), 9), new(748, 254, 446, 218));
+        DrawStyleBox(Box(new Color("0b1a2c"), 9, new Color(Ice, .22f)), new(748, 145, 446, 168));
+        DrawStyleBox(Box(new Color("192e47"), 9), new(748, 380, 446, 104));
     }
 
     private Button ActionButton(string name, string title, Rect2 r, Action action, bool primary = false)
@@ -314,6 +328,7 @@ internal partial class Wa2ReferenceMenu : Control
             if (_catalog?.HasTranscript == true && _request == null)
                 _status.Text = "试试缩短台词，或换成你最确定的几个字。";
             _speaker.Text = _quote.Text = _position.Text = _source.Text = "";
+            ShowPreview("");
             return;
         }
         if (_approximate && _catalog.HasTranscript)
@@ -332,6 +347,23 @@ internal partial class Wa2ReferenceMenu : Control
             : line.Text.StartsWith('「') || line.Text.StartsWith('『') ? "对白" : "旁白";
         _quote.Text = line.Text.Length > 0 ? line.Text : "此处没有对应的文字预览，可直接进入游戏回看。";
         _position.Text = $"第 {_line + 1} 句  /  共 {hit.Scene.Lines.Count} 句";
+        ShowPreview(line.ImagePath);
+    }
+
+    private void ShowPreview(string path)
+    {
+        path ??= "";
+        if (_previewPath == path && (path.Length == 0 || _preview.Texture != null)) return;
+        _previewPath = path;
+        try { _preview.Texture = path.Length == 0 ? null : Wa2Resource.LoadTgaImage(path, useSceneEffect: false); }
+        catch (Exception e)
+        {
+            _preview.Texture = null;
+            GD.PushWarning(e.Message);
+        }
+        _previewNote.Text = path.Length == 0 ? ""
+            : _preview.Texture == null ? "暂时无法加载预览图"
+            : path.StartsWith("b00000", StringComparison.Ordinal) ? "原画面为黑屏" : "";
     }
 
     private void Play()
