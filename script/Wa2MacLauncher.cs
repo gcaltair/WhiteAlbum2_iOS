@@ -22,6 +22,8 @@ internal sealed class Wa2MacLauncher
     private readonly Wa2MacSetup _setup;
     private readonly TextureRect _art;
     private VideoStreamPlayer _roomMotion;
+    private Tween _coverClock;
+    private string _shaderCover;
     private readonly Wa2MacMenuMusic _music = new() { Name = "MenuPiano" };
     private readonly Button _play, _reference, _preferences, _exit, _licenses, _browse, _done, _cancel;
     private readonly Label _subtitle, _profile, _folderCaption, _languageCaption, _title, _guide;
@@ -114,7 +116,7 @@ internal sealed class Wa2MacLauncher
         _art.VisibilityChanged += () =>
         {
             if (_art.IsVisibleInTree()) Refresh();
-            else SetRoomMotion(false);
+            else SetCoverMotion(null);
         };
         _play.GrabFocus();
     }
@@ -270,6 +272,33 @@ internal sealed class Wa2MacLauncher
         if (!_roomMotion.IsPlaying()) SetRoomMotion(false);
     }
 
+    private void SetCoverMotion(string cover)
+    {
+        bool room = cover == Wa2MacCover.Default;
+        SetRoomMotion(room);
+        SetRouteShader(room ? null : cover);
+    }
+
+    // Animate only the illustration. Reopening preferences on the same route
+    // keeps the current frame. The animation stops when the launcher is hidden.
+    private void SetRouteShader(string cover)
+    {
+        if (_shaderCover == cover) return;
+        _shaderCover = null;
+        _coverClock?.Kill();
+        _coverClock = null;
+        _art.Material = null;
+        if (cover == null || DisplayServer.GetName() == "headless") return;
+        string effect = $"res://assets/mac/motion/{cover}.gdshader";
+        if (!ResourceLoader.Exists(effect) || GD.Load<Shader>(effect) is not Shader shader) return;
+        var material = new ShaderMaterial { Shader = shader };
+        material.SetShaderParameter("phase", 0f);
+        _art.Material = material;
+        _shaderCover = cover;
+        _coverClock = _art.CreateTween().SetLoops();
+        _coverClock.TweenProperty(material, "shader_parameter/phase", 1f, 24.0).From(0f);
+    }
+
     public void Refresh(bool playMedia = true)
     {
         bool katakana = Code is "ja" or "en";
@@ -300,7 +329,7 @@ internal sealed class Wa2MacLauncher
         if (!SettingsOpen && !SetupOpen) _music.Configure(folder, profile, main && playMedia);
         string cover = main ? Wa2MacCover.ForLatestSave(ProjectSettings.GlobalizePath(
             "user://saves/" + profile)) : Wa2MacCover.Default;
-        SetRoomMotion(cover == Wa2MacCover.Default && playMedia && !SetupOpen && _art.IsVisibleInTree());
+        SetCoverMotion(playMedia && !SetupOpen && _art.IsVisibleInTree() ? cover : null);
         // The player supplies its first decoded texture on the next frame.
         string asset = _roomMotion != null ? "res://assets/mac/motion/music_room.png" : $"res://assets/mac/{cover}.png";
         if (_art.Texture?.ResourcePath != asset)
